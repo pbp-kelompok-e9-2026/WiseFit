@@ -3,10 +3,13 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.cache import cache
 from django.urls import reverse
+from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from .access import ANALYZER_GROUP
+from .api_permissions import IsRegularUser
 from .models import CarbonEstimate, MaterialFactor
 from .tests import OfflineTestCase, fallback_co2e
 
@@ -24,6 +27,7 @@ BODY = {
 class CarbonApiTests(OfflineTestCase):
     def setUp(self):
         super().setUp()
+        cache.clear()
         self.client = APIClient()
         self.user = User.objects.create_user("zidan", password="pw")
         self.other = User.objects.create_user("budi", password="pw")
@@ -31,7 +35,7 @@ class CarbonApiTests(OfflineTestCase):
         self.analyst.groups.add(Group.objects.get_or_create(name=ANALYZER_GROUP)[0])
         self.list_url = reverse("carbon_api:estimates")
         self.factors_url = reverse("carbon_api:factors")
-        self.client.force_login(self.user)
+        self.client.force_authenticate(self.user)
 
     def make(self, user, name="x", material="cotton", category="shirt", co2e="3.2"):
         return CarbonEstimate.objects.create(
@@ -39,14 +43,31 @@ class CarbonApiTests(OfflineTestCase):
             weight_kg=Decimal("0.25"), co2e_kg=Decimal(co2e),
         )
 
-    # akses
-    def test_anonymous_gets_401(self):
-        self.client.logout()
-        self.assertEqual(self.client.get(self.list_url).status_code, 401)
+    # ----- autentikasi dan akses -----
+    def test_anonymous_gets_401_in_standard_format(self):
+        self.client.force_authenticate(None)
+        resp = self.client.get(self.list_url)
+        self.assertEqual(resp.status_code, 401)
+        body = resp.json()
+        self.assertEqual((body["success"], body["code"]), (False, "not_authenticated"))
+
+    def test_token_header_is_accepted(self):
+        token = Token.objects.create(user=self.user)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.assertEqual(client.get(self.list_url).status_code, 200)
+
+    def test_session_cookie_is_not_accepted(self):
+        client = APIClient()
+        client.force_login(self.user)
+        self.assertEqual(client.get(self.list_url).status_code, 401)
 
     def test_analyzer_cannot_use_personal_endpoints(self):
-        self.client.force_login(self.analyst)
-        self.assertEqual(self.client.get(self.list_url).status_code, 403)
+        self.client.force_authenticate(self.analyst)
+        resp = self.client.get(self.list_url)
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.json()["code"], "permission_denied")
+        self.assertEqual(resp.json()["message"], IsRegularUser.message)
         self.assertEqual(self.client.post(self.list_url, BODY, format="json").status_code, 403)
 
     def test_regular_user_cannot_use_analyzer_endpoints(self):
@@ -54,7 +75,31 @@ class CarbonApiTests(OfflineTestCase):
             self.assertEqual(self.client.get(reverse(f"carbon_api:{name}")).status_code, 403)
         self.assertEqual(self.client.put(self.factors_url, {"materials": {"cotton": 25}}, format="json").status_code, 403)
 
-    # CRUD
+    # ----- format error -----
+    def test_validation_error_format(self):
+        resp = self.client.post(self.list_url, {**BODY, "weight_kg": -1, "estimated_wears": 0}, format="json")
+        body = resp.json()
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual((body["success"], body["code"]), (False, "validation_error"))
+        self.assertIn("weight_kg", body["errors"])
+        self.assertIn("estimated_wears", body["errors"])
+        self.assertEqual(CarbonEstimate.objects.count(), 0)
+
+    def test_not_found_format(self):
+        resp = self.client.get(reverse("carbon_api:estimate-detail", args=[99999]))
+        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.json()["code"], "not_found")
+
+    def test_unhandled_error_becomes_standard_500(self):
+        self.make(self.user)
+        with mock.patch("carbon_footprint.api_views.build_stats", side_effect=RuntimeError("boom")):
+            with self.assertLogs("api", level="ERROR"):
+                resp = self.client.get(reverse("carbon_api:numbers"))
+        self.assertEqual(resp.status_code, 500)
+        self.assertEqual(resp.json()["code"], "server_error")
+        self.assertNotIn("boom", resp.content.decode())
+
+    # ----- CRUD -----
     def test_create_uses_category_weight_and_offline_estimate(self):
         resp = self.client.post(self.list_url, BODY, format="json")
         self.assertEqual(resp.status_code, 201)
@@ -63,11 +108,6 @@ class CarbonApiTests(OfflineTestCase):
         self.assertEqual(data["co2e_kg"], float(fallback_co2e("cotton", Decimal("0.25"))))
         self.assertEqual(data["source"], "fallback")
         self.assertEqual(CarbonEstimate.objects.get().user, self.user)
-
-    def test_create_rejects_invalid_input(self):
-        resp = self.client.post(self.list_url, {**BODY, "weight_kg": -1, "estimated_wears": 0}, format="json")
-        self.assertEqual(resp.status_code, 400)
-        self.assertEqual(CarbonEstimate.objects.count(), 0)
 
     def test_list_filters_sorts_and_hides_other_users(self):
         self.make(self.user, "Linen Shirt", co2e="1.5")
@@ -78,7 +118,7 @@ class CarbonApiTests(OfflineTestCase):
         self.assertEqual([r["bar_pct"] for r in resp["results"]], [100, 38])
         resp = self.client.get(self.list_url, {"material": "cotton"}).json()
         self.assertEqual([r["name"] for r in resp["results"]], ["Linen Shirt"])
-        self.assertTrue(resp["filtered"])
+        self.assertEqual(resp["count"], 1)
 
     def test_other_users_estimate_is_404(self):
         theirs = self.make(self.other)
@@ -106,7 +146,44 @@ class CarbonApiTests(OfflineTestCase):
         self.assertEqual(resp.status_code, 204)
         self.assertFalse(CarbonEstimate.objects.exists())
 
-    # numbers dan preview
+    # ----- pagination -----
+    def test_default_page_size_and_metadata(self):
+        for i in range(12):
+            self.make(self.user, f"item {i:02d}")
+        data = self.client.get(self.list_url).json()
+        self.assertEqual((data["count"], data["page"], data["page_size"], data["total_pages"]), (12, 1, 10, 2))
+        self.assertEqual(len(data["results"]), 10)
+        self.assertIsNotNone(data["next"])
+        self.assertIsNone(data["previous"])
+        page2 = self.client.get(self.list_url, {"page": 2}).json()
+        self.assertEqual(len(page2["results"]), 2)
+        self.assertIsNone(page2["next"])
+
+    def test_pages_never_overlap_even_when_sort_values_tie(self):
+        for i in range(12):
+            self.make(self.user, f"item {i:02d}", co2e="2.00")      # co2e sama semua
+        seen, data = [], self.client.get(self.list_url, {"sort": "co2e_desc", "page_size": 5}).json()
+        seen += [r["name"] for r in data["results"]]
+        while data["next"]:
+            data = self.client.get(data["next"]).json()
+            seen += [r["name"] for r in data["results"]]
+        self.assertEqual(len(seen), 12)
+        self.assertEqual(len(set(seen)), 12)
+
+    def test_page_size_is_capped_and_bad_page_is_404(self):
+        self.make(self.user)
+        self.assertEqual(self.client.get(self.list_url, {"page_size": 5000}).json()["page_size"], 100)
+        resp = self.client.get(self.list_url, {"page": 99})
+        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.json()["code"], "not_found")
+
+    def test_bar_is_relative_to_peak_of_whole_filter_not_current_page(self):
+        self.make(self.user, "big", co2e="8.00")
+        self.make(self.user, "small", co2e="2.00")
+        data = self.client.get(self.list_url, {"sort": "co2e_asc", "page_size": 1}).json()
+        self.assertEqual(data["results"][0]["bar_pct"], 25)          # 2 / 8, padahal halaman ini hanya berisi item kecil
+
+    # ----- numbers dan preview -----
     def test_numbers_returns_stats(self):
         self.client.post(self.list_url, BODY, format="json")
         data = self.client.get(reverse("carbon_api:numbers")).json()
@@ -129,10 +206,10 @@ class CarbonApiTests(OfflineTestCase):
         resp = self.client.post(reverse("carbon_api:preview"), {**BODY, "category": "spaceship"}, format="json")
         self.assertEqual(resp.status_code, 400)
 
-    # analyzer
+    # ----- analyzer -----
     def test_analysis_never_exposes_private_names(self):
         self.make(self.user, "Jaket Rahasia")
-        self.client.force_login(self.analyst)
+        self.client.force_authenticate(self.analyst)
         resp = self.client.get(reverse("carbon_api:analysis"), {"material": "cotton"})
         self.assertEqual(resp.json()["analysis"]["total"], 1)
         self.assertNotIn("Rahasia", resp.content.decode())
@@ -141,7 +218,7 @@ class CarbonApiTests(OfflineTestCase):
         offline = self.make(self.user, co2e="1.00")
         offline.weight_kg = Decimal("2.00")
         offline.save()
-        self.client.force_login(self.analyst)
+        self.client.force_authenticate(self.analyst)
         resp = self.client.put(self.factors_url, {"materials": {"cotton": 10}, "recalculate": True}, format="json")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["recalculated"], 1)
@@ -153,7 +230,7 @@ class CarbonApiTests(OfflineTestCase):
         self.assertEqual(resp.json()["message"], "Faktor dikembalikan ke nilai bawaan.")
 
     def test_factors_reject_invalid_values(self):
-        self.client.force_login(self.analyst)
+        self.client.force_authenticate(self.analyst)
         for body in ({"materials": {"cotton": 0}}, {"materials": {"unobtainium": 5}}, {"categories": {"shirt": "abc"}}):
             self.assertEqual(self.client.put(self.factors_url, body, format="json").status_code, 400)
         self.assertEqual(MaterialFactor.objects.count(), 0)

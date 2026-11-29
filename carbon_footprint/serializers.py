@@ -2,7 +2,11 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model, password_validation
 from django.db import transaction
+
 from rest_framework import serializers
+
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 
 from .constants import (
     CATEGORY_CHOICES,
@@ -139,12 +143,17 @@ class CarbonEstimateSerializer(serializers.ModelSerializer):
 
 
 class EstimateRowSerializer(CarbonEstimateSerializer):
-    """Versi untuk daftar: ditambah panjang batang relatif terhadap item terbesar."""
+    """Versi untuk daftar: ditambah panjang batang relatif terhadap item terbesar di hasil filter."""
 
-    bar_pct = serializers.IntegerField(read_only=True)
+    bar_pct = serializers.SerializerMethodField()
 
     class Meta(CarbonEstimateSerializer.Meta):
         fields = CarbonEstimateSerializer.Meta.fields + ["bar_pct"]
+
+    @extend_schema_field(OpenApiTypes.INT)
+    def get_bar_pct(self, obj):
+        peak = self.context.get("peak") or 0
+        return round(float(obj.co2e_kg) / peak * 100) if peak else 0
 
 
 class PreviewInputSerializer(serializers.Serializer):
