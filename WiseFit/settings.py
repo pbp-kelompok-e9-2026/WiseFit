@@ -1,5 +1,4 @@
 import os
-from datetime import timedelta
 from pathlib import Path
 import sys
 
@@ -137,8 +136,6 @@ LOGIN_URL = "main:login"
 LOGIN_REDIRECT_URL = "main:show_main"
 LOGOUT_REDIRECT_URL = "main:login"
 
-# API modules configure their authentication classes individually.
-
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.TokenAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
@@ -170,6 +167,9 @@ SPECTACULAR_SETTINGS = {
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
     "SERVE_AUTHENTICATION": [],
     "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {
+        "CarbonCategoryEnum": "carbon_footprint.constants.CATEGORY_CHOICES",
+    },
 }
 
 # Password validation.

@@ -24,38 +24,6 @@ from .services import (
     current_material_rates,
 )
 
-
-class RegisterSerializer(serializers.ModelSerializer):
-    """Serializer registrasi untuk Django User; tidak menerima field hak akses."""
-    password = serializers.CharField(
-        write_only=True,
-        trim_whitespace=False,
-        style={"input_type": "password"},
-    )
-    email = serializers.EmailField(required=False, allow_blank=True)
-
-    class Meta:
-        model = get_user_model()
-        fields = ["username", "email", "password"]
-
-    def validate(self, attrs):
-        user_model = get_user_model()
-        candidate_user = user_model(
-            username=attrs.get("username", ""),
-            email=attrs.get("email", ""),
-        )
-        password_validation.validate_password(
-            attrs["password"],
-            user=candidate_user,
-        )
-        return attrs
-
-    def create(self, validated_data):
-        # create_user() memastikan password di-hash oleh Django.
-        # Field privilege/group tidak pernah diterima dari request.
-        return get_user_model().objects.create_user(**validated_data)
-
-
 # Field yang memengaruhi emisi. Kalau salah satunya berubah, emisi dihitung ulang.
 EMISSION_INPUTS = ("material", "category", "weight_kg", "price")
 

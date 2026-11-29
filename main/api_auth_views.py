@@ -40,6 +40,9 @@ class LoginView(GenericAPIView):
     throttle_classes = [AuthRateThrottle]
     serializer_class = LoginSerializer
 
+    def get_authenticate_header(self, request):
+        return "Token"
+
     @extend_schema(tags=TAGS, summary="Login, mendapat token", responses={200: TokenResponse})
     def post(self, request):
         serializer = self.get_serializer(data=request.data)

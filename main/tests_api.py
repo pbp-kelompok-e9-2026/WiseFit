@@ -63,6 +63,7 @@ class AuthApiTests(TestCase):
 
     def test_login_is_rate_limited(self):
         self.signup()
+        cache.clear()
         with mock.patch.object(AuthRateThrottle, "THROTTLE_RATES", {"auth": "3/min"}):
             codes = [
                 self.client.post(self.login, {"username": "zidan", "password": "salah"}, format="json")
