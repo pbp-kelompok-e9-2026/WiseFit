@@ -25,6 +25,11 @@ class CarbonEstimate(models.Model):
 
     class Meta:
         ordering = ["-updated_at", "-pk"]
+        indexes = [
+            models.Index(fields=["user", "-updated_at"], name="cf_est_user_updated_idx"),
+            models.Index(fields=["user", "material"], name="cf_est_user_material_idx"),
+            models.Index(fields=["material", "category", "source"], name="cf_est_analysis_idx"),
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.co2e_kg} kg CO2e)"

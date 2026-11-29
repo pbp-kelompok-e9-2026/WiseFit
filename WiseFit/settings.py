@@ -1,6 +1,6 @@
 import os
-from datetime import timedelta
 from pathlib import Path
+import sys
 
 from dotenv import load_dotenv
 
@@ -48,7 +48,8 @@ INSTALLED_APPS = [
     "dashboard",  # Modul 5
     "seed_data",
     "rest_framework",
-    "rest_framework_simplejwt.token_blacklist",
+    "rest_framework.authtoken",
+    "drf_spectacular",
 ]
 
 MIDDLEWARE = [
@@ -135,15 +136,40 @@ LOGIN_URL = "main:login"
 LOGIN_REDIRECT_URL = "main:show_main"
 LOGOUT_REDIRECT_URL = "main:login"
 
-# API modules configure their authentication classes individually.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.TokenAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PAGINATION_CLASS": "WiseFit.api.StandardPagination",
+    "EXCEPTION_HANDLER": "WiseFit.api.api_exception_handler",
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {"anon": "60/min", "user": "300/min", "auth": "10/min"},
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
 
-# SimpleJWT configuration.
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
-    "ROTATE_REFRESH_TOKENS": True,
-    "BLACKLIST_AFTER_ROTATION": True,
-    "AUTH_HEADER_TYPES": ("Bearer",),
+if "test" in sys.argv:
+    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"].update({"anon": "100000/min", "user": "100000/min"})
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "WearWise API",
+    "DESCRIPTION": (
+        "API untuk aplikasi Flutter WearWise.\n\n"
+        "Autentikasi: kirim header `Authorization: Token <token>` (token dari /api/auth/login/).\n\n"
+        "Format error seragam di semua endpoint:\n"
+        '`{"success": false, "code": "validation_error", "message": "...", "errors": {...}}`\n\n'
+        "Daftar dipaginasi: `count, page, page_size, total_pages, next, previous, results`."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    "SERVE_AUTHENTICATION": [],
+    "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {
+        "CarbonCategoryEnum": "carbon_footprint.constants.CATEGORY_CHOICES",
+    },
 }
 
 # Password validation.

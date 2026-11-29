@@ -1,0 +1,2380 @@
+openapi: 3.0.3
+info:
+  title: WearWise API
+  version: 1.0.0
+  description: |-
+    API untuk aplikasi Flutter WearWise.
+
+    Autentikasi: kirim header `Authorization: Token <token>` (token dari /api/auth/login/).
+
+    Format error seragam di semua endpoint:
+    `{"success": false, "code": "validation_error", "message": "...", "errors": {...}}`
+
+    Daftar dipaginasi: `count, page, page_size, total_pages, next, previous, results`.
+paths:
+  /api/auth/login/:
+    post:
+      operationId: auth_login_create
+      summary: Login, mendapat token
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+          description: ''
+  /api/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      summary: Logout, token dihapus
+      tags:
+      - Auth
+      security:
+      - tokenAuth: []
+      responses:
+        '204':
+          description: Token dihapus
+  /api/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      summary: Profil dan peran user yang sedang login
+      tags:
+      - Auth
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/auth/register/:
+    post:
+      operationId: auth_register_create
+      summary: Daftar akun baru
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+          description: ''
+  /api/carbon/analyzer/analysis/:
+    get:
+      operationId: carbon_analyzer_analysis_retrieve
+      description: 'Ruang Analyzer: akun grup Analyzer atau superuser.'
+      summary: Analisis gabungan (anonim)
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+          enum:
+          - dress
+          - jacket
+          - jeans
+          - shirt
+          - sweater
+          - t-shirt
+      - in: query
+        name: material
+        schema:
+          type: string
+          enum:
+          - cotton
+          - polyester
+          - silk
+          - wool
+      - in: query
+        name: source
+        schema:
+          type: string
+          enum:
+          - climatiq
+          - fallback
+      tags:
+      - Carbon Footprint Analyzer
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/carbon/analyzer/factors/:
+    get:
+      operationId: carbon_analyzer_factors_retrieve
+      description: 'Ruang Analyzer: akun grup Analyzer atau superuser.'
+      summary: Lihat faktor emisi dan berat kategori
+      tags:
+      - Carbon Footprint Analyzer
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: carbon_analyzer_factors_update
+      description: 'Ruang Analyzer: akun grup Analyzer atau superuser.'
+      summary: Ubah faktor (hanya key yang dikirim)
+      tags:
+      - Carbon Footprint Analyzer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FactorsInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FactorsInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FactorsInputRequest'
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/carbon/analyzer/factors/reset/:
+    post:
+      operationId: carbon_analyzer_factors_reset_create
+      description: 'Ruang Analyzer: akun grup Analyzer atau superuser.'
+      summary: Kembalikan semua faktor ke bawaan
+      tags:
+      - Carbon Footprint Analyzer
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/carbon/estimates/:
+    get:
+      operationId: carbon_estimates_list
+      description: Queryset selalu difilter per user, jadi data milik orang lain otomatis
+        404.
+      summary: Daftar estimasi (dipaginasi)
+      parameters:
+      - in: query
+        name: material
+        schema:
+          type: string
+          enum:
+          - cotton
+          - polyester
+          - silk
+          - wool
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Cari berdasarkan nama item
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - co2e_asc
+          - co2e_desc
+          - name
+          - newest
+        description: 'Default: newest'
+      tags:
+      - Carbon Footprint
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEstimateRowList'
+          description: ''
+    post:
+      operationId: carbon_estimates_create
+      description: Queryset selalu difilter per user, jadi data milik orang lain otomatis
+        404.
+      summary: Tambah estimasi
+      tags:
+      - Carbon Footprint
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarbonEstimateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CarbonEstimateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CarbonEstimateRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarbonEstimate'
+          description: ''
+  /api/carbon/estimates/{id}/:
+    get:
+      operationId: carbon_estimates_retrieve
+      description: Queryset selalu difilter per user, jadi data milik orang lain otomatis
+        404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Carbon Footprint
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarbonEstimate'
+          description: ''
+    put:
+      operationId: carbon_estimates_update
+      description: Queryset selalu difilter per user, jadi data milik orang lain otomatis
+        404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Carbon Footprint
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarbonEstimateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CarbonEstimateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CarbonEstimateRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarbonEstimate'
+          description: ''
+    patch:
+      operationId: carbon_estimates_partial_update
+      description: Queryset selalu difilter per user, jadi data milik orang lain otomatis
+        404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Carbon Footprint
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedCarbonEstimateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedCarbonEstimateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedCarbonEstimateRequest'
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarbonEstimate'
+          description: ''
+    delete:
+      operationId: carbon_estimates_destroy
+      description: Queryset selalu difilter per user, jadi data milik orang lain otomatis
+        404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Carbon Footprint
+      security:
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/carbon/estimates/preview/:
+    post:
+      operationId: carbon_estimates_preview_create
+      description: Pratinjau tanpa menyimpan dan tanpa memanggil Climatiq.
+      summary: Pratinjau hasil (offline, tidak disimpan)
+      tags:
+      - Carbon Footprint
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PreviewInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PreviewInputRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/carbon/numbers/:
+    get:
+      operationId: carbon_numbers_retrieve
+      description: 'Halaman pribadi user: user biasa dan superuser. Akun Analyzer
+        ditolak.'
+      summary: Angka satu item (halaman Numbers)
+      parameters:
+      - in: query
+        name: item
+        schema:
+          type: integer
+        description: ID item. Kosong berarti item terbaru.
+      tags:
+      - Carbon Footprint
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/carbon/options/:
+    get:
+      operationId: carbon_options_retrieve
+      description: Pilihan dropdown dan berat default per kategori, supaya Flutter
+        tidak menyalin konstanta.
+      summary: Pilihan dropdown dan berat default
+      tags:
+      - Carbon Footprint
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/dashboard/profile/:
+    get:
+      operationId: dashboard_profile_retrieve
+      tags:
+      - dashboard
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/dashboard/profile/delete/:
+    delete:
+      operationId: dashboard_profile_delete_destroy
+      tags:
+      - dashboard
+      security:
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/dashboard/profile/edit/:
+    put:
+      operationId: dashboard_profile_edit_update
+      tags:
+      - dashboard
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          description: No response body
+    patch:
+      operationId: dashboard_profile_edit_partial_update
+      tags:
+      - dashboard
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/lifecycle/guides/:
+    get:
+      operationId: lifecycle_guides_retrieve
+      description: Daftar panduan repair / reuse / recycle.
+      tags:
+      - lifecycle
+      security:
+      - tokenAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/lifecycle/records/:
+    get:
+      operationId: lifecycle_records_list
+      description: CRUD catatan kondisi pakaian milik user yang login.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - lifecycle
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedConditionRecordList'
+          description: ''
+    post:
+      operationId: lifecycle_records_create
+      description: CRUD catatan kondisi pakaian milik user yang login.
+      tags:
+      - lifecycle
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConditionRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConditionRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConditionRecordRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConditionRecord'
+          description: ''
+  /api/lifecycle/records/{id}/:
+    get:
+      operationId: lifecycle_records_retrieve
+      description: CRUD catatan kondisi pakaian milik user yang login.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - lifecycle
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConditionRecord'
+          description: ''
+    put:
+      operationId: lifecycle_records_update
+      description: CRUD catatan kondisi pakaian milik user yang login.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - lifecycle
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConditionRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConditionRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConditionRecordRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConditionRecord'
+          description: ''
+    patch:
+      operationId: lifecycle_records_partial_update
+      description: CRUD catatan kondisi pakaian milik user yang login.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - lifecycle
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedConditionRecordRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedConditionRecordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedConditionRecordRequest'
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConditionRecord'
+          description: ''
+    delete:
+      operationId: lifecycle_records_destroy
+      description: CRUD catatan kondisi pakaian milik user yang login.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - lifecycle
+      security:
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/wardrobe/:
+    get:
+      operationId: wardrobe_retrieve
+      tags:
+      - wardrobe
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          description: No response body
+    post:
+      operationId: wardrobe_create
+      tags:
+      - wardrobe
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/wardrobe/{item_id}/:
+    get:
+      operationId: wardrobe_retrieve_2
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - wardrobe
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          description: No response body
+    patch:
+      operationId: wardrobe_partial_update
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - wardrobe
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          description: No response body
+    delete:
+      operationId: wardrobe_destroy
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - wardrobe
+      security:
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/wardrobe/{item_id}/decrement-wear/:
+    post:
+      operationId: wardrobe_decrement_wear_create
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - wardrobe
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/wardrobe/{item_id}/increment-wear/:
+    post:
+      operationId: wardrobe_increment_wear_create
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - wardrobe
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/worth-to-buy/analyses/:
+    get:
+      operationId: worth_to_buy_analyses_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - worth-to-buy
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPurchaseAnalysisList'
+          description: ''
+    post:
+      operationId: worth_to_buy_analyses_create
+      tags:
+      - worth-to-buy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseAnalysis'
+          description: ''
+  /api/worth-to-buy/analyses/{id}/:
+    get:
+      operationId: worth_to_buy_analyses_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - worth-to-buy
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseAnalysis'
+          description: ''
+    put:
+      operationId: worth_to_buy_analyses_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - worth-to-buy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseAnalysis'
+          description: ''
+    patch:
+      operationId: worth_to_buy_analyses_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - worth-to-buy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPurchaseAnalysisRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPurchaseAnalysisRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPurchaseAnalysisRequest'
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseAnalysis'
+          description: ''
+    delete:
+      operationId: worth_to_buy_analyses_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - worth-to-buy
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/worth-to-buy/analyses/{id}/decision/:
+    post:
+      operationId: worth_to_buy_analyses_decision_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - worth-to-buy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseAnalysis'
+          description: ''
+  /api/worth-to-buy/analyses/{id}/refresh-carbon/:
+    post:
+      operationId: worth_to_buy_analyses_refresh_carbon_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - worth-to-buy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PurchaseAnalysisRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseAnalysis'
+          description: ''
+  /api/worth-to-buy/catalogue/:
+    get:
+      operationId: worth_to_buy_catalogue_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - worth-to-buy
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedClothingReferenceList'
+          description: ''
+  /api/worth-to-buy/catalogue/{id}/:
+    get:
+      operationId: worth_to_buy_catalogue_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Referensi pakaian.
+        required: true
+      tags:
+      - worth-to-buy
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClothingReference'
+          description: ''
+  /api/worth-to-buy/options/:
+    get:
+      operationId: worth_to_buy_options_retrieve
+      tags:
+      - worth-to-buy
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/worth-to-buy/references/:
+    get:
+      operationId: worth_to_buy_references_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - worth-to-buy
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedClothingReferenceList'
+          description: ''
+    post:
+      operationId: worth_to_buy_references_create
+      tags:
+      - worth-to-buy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClothingReferenceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClothingReferenceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClothingReferenceRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClothingReference'
+          description: ''
+  /api/worth-to-buy/references/{id}/:
+    get:
+      operationId: worth_to_buy_references_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Referensi pakaian.
+        required: true
+      tags:
+      - worth-to-buy
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClothingReference'
+          description: ''
+    put:
+      operationId: worth_to_buy_references_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Referensi pakaian.
+        required: true
+      tags:
+      - worth-to-buy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClothingReferenceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClothingReferenceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClothingReferenceRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClothingReference'
+          description: ''
+    patch:
+      operationId: worth_to_buy_references_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Referensi pakaian.
+        required: true
+      tags:
+      - worth-to-buy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedClothingReferenceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedClothingReferenceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedClothingReferenceRequest'
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClothingReference'
+          description: ''
+    delete:
+      operationId: worth_to_buy_references_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Referensi pakaian.
+        required: true
+      tags:
+      - worth-to-buy
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/worth-to-buy/references/{id}/publication/:
+    post:
+      operationId: worth_to_buy_references_publication_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Referensi pakaian.
+        required: true
+      tags:
+      - worth-to-buy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClothingReferenceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClothingReferenceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClothingReferenceRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClothingReference'
+          description: ''
+components:
+  schemas:
+    BlankEnum:
+      enum:
+      - ''
+    CarbonEstimate:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        category:
+          $ref: '#/components/schemas/Category570Enum'
+        material:
+          $ref: '#/components/schemas/MaterialEnum'
+        weight_kg:
+          type: number
+          format: double
+          maximum: 10000
+          minimum: 0.01
+          exclusiveMaximum: true
+          nullable: true
+          description: Kosongkan untuk memakai berat rata-rata kategori.
+        price:
+          type: number
+          format: double
+          maximum: 10000000000
+          minimum: 0
+          exclusiveMaximum: true
+          nullable: true
+        estimated_wears:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        co2e_kg:
+          type: number
+          format: double
+          maximum: 1000000
+          minimum: -1000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          readOnly: true
+        cost_per_wear:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        score:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - co2e_kg
+      - cost_per_wear
+      - created_at
+      - id
+      - material
+      - name
+      - score
+      - source
+      - updated_at
+    CarbonEstimateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        category:
+          $ref: '#/components/schemas/Category570Enum'
+        material:
+          $ref: '#/components/schemas/MaterialEnum'
+        weight_kg:
+          type: number
+          format: double
+          maximum: 10000
+          minimum: 0.01
+          exclusiveMaximum: true
+          nullable: true
+          description: Kosongkan untuk memakai berat rata-rata kategori.
+        price:
+          type: number
+          format: double
+          maximum: 10000000000
+          minimum: 0
+          exclusiveMaximum: true
+          nullable: true
+        estimated_wears:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+      required:
+      - category
+      - material
+      - name
+    Category570Enum:
+      enum:
+      - t-shirt
+      - shirt
+      - dress
+      - sweater
+      - jeans
+      - jacket
+      type: string
+      description: |-
+        * `t-shirt` - T-shirt
+        * `shirt` - Shirt
+        * `dress` - Dress
+        * `sweater` - Sweater
+        * `jeans` - Jeans
+        * `jacket` - Jacket
+    CategoryDedEnum:
+      enum:
+      - top
+      - bottom
+      - outer
+      - dress
+      - other
+      type: string
+      description: |-
+        * `top` - Atasan
+        * `bottom` - Bawahan
+        * `outer` - Jaket / outerwear
+        * `dress` - Dress / pakaian terusan
+        * `other` - Lainnya
+    ClothingReference:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        clothing_name:
+          type: string
+          title: Nama pakaian
+          maxLength: 150
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryDedEnum'
+          title: Kategori
+        category_label:
+          type: string
+          readOnly: true
+        brand:
+          type: string
+          title: Merek
+          maxLength: 100
+        product_url:
+          title: Link produk
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 500
+          - type: string
+            maxLength: 0
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Harga referensi (Rp)
+        material:
+          title: Bahan utama
+          oneOf:
+          - $ref: '#/components/schemas/MaterialEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        weight_kg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+          title: Berat pakaian (kg)
+        source_name:
+          type: string
+          title: Sumber data
+          maxLength: 200
+        notes:
+          type: string
+          title: Catatan referensi
+          maxLength: 1000
+        is_published:
+          type: boolean
+          title: Tampilkan di katalog user
+        created_by:
+          type: integer
+          readOnly: true
+          nullable: true
+        updated_by:
+          type: integer
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - category_label
+      - clothing_name
+      - created_at
+      - created_by
+      - id
+      - price
+      - source_name
+      - updated_at
+      - updated_by
+    ClothingReferenceRequest:
+      type: object
+      properties:
+        clothing_name:
+          type: string
+          minLength: 1
+          title: Nama pakaian
+          maxLength: 150
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryDedEnum'
+          title: Kategori
+        brand:
+          type: string
+          title: Merek
+          maxLength: 100
+        product_url:
+          title: Link produk
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 500
+          - type: string
+            maxLength: 0
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Harga referensi (Rp)
+        material:
+          title: Bahan utama
+          oneOf:
+          - $ref: '#/components/schemas/MaterialEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        weight_kg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+          title: Berat pakaian (kg)
+        source_name:
+          type: string
+          minLength: 1
+          title: Sumber data
+          maxLength: 200
+        notes:
+          type: string
+          title: Catatan referensi
+          maxLength: 1000
+        is_published:
+          type: boolean
+          title: Tampilkan di katalog user
+      required:
+      - category
+      - clothing_name
+      - price
+      - source_name
+    ConditionEnum:
+      enum:
+      - good
+      - minor
+      - major
+      - worn_out
+      type: string
+      description: |-
+        * `good` - Masih bagus
+        * `minor` - Rusak ringan
+        * `major` - Rusak berat
+        * `worn_out` - Tidak layak pakai
+    ConditionRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        item:
+          type: string
+          format: uuid
+        item_name:
+          type: string
+          readOnly: true
+        condition:
+          $ref: '#/components/schemas/ConditionEnum'
+        condition_display:
+          type: string
+          readOnly: true
+        damage_description:
+          type: string
+          maxLength: 255
+        notes:
+          type: string
+        recommendation:
+          allOf:
+          - $ref: '#/components/schemas/RecommendationEnum'
+          readOnly: true
+        recommendation_display:
+          type: string
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        status_display:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - condition
+      - condition_display
+      - created_at
+      - id
+      - item
+      - item_name
+      - recommendation
+      - recommendation_display
+      - status_display
+      - updated_at
+    ConditionRecordRequest:
+      type: object
+      properties:
+        item:
+          type: string
+          format: uuid
+        condition:
+          $ref: '#/components/schemas/ConditionEnum'
+        damage_description:
+          type: string
+          maxLength: 255
+        notes:
+          type: string
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+      required:
+      - condition
+      - item
+    DecisionEnum:
+      enum:
+      - undecided
+      - use_existing
+      - repair
+      - borrow_rent
+      - alternative
+      - postpone
+      - buy
+      type: string
+      description: |-
+        * `undecided` - Belum diputuskan
+        * `use_existing` - Pakai pakaian yang ada
+        * `repair` - Perbaiki pakaian yang ada
+        * `borrow_rent` - Pinjam atau sewa
+        * `alternative` - Cari alternatif
+        * `postpone` - Tunda pembelian
+        * `buy` - Beli dengan rencana pemakaian
+    EstimateRow:
+      type: object
+      description: 'Versi untuk daftar: ditambah panjang batang relatif terhadap item
+        terbesar di hasil filter.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        category:
+          $ref: '#/components/schemas/Category570Enum'
+        material:
+          $ref: '#/components/schemas/MaterialEnum'
+        weight_kg:
+          type: number
+          format: double
+          maximum: 10000
+          minimum: 0.01
+          exclusiveMaximum: true
+          nullable: true
+          description: Kosongkan untuk memakai berat rata-rata kategori.
+        price:
+          type: number
+          format: double
+          maximum: 10000000000
+          minimum: 0
+          exclusiveMaximum: true
+          nullable: true
+        estimated_wears:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        co2e_kg:
+          type: number
+          format: double
+          maximum: 1000000
+          minimum: -1000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          readOnly: true
+        cost_per_wear:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        score:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        bar_pct:
+          type: integer
+          readOnly: true
+      required:
+      - bar_pct
+      - category
+      - co2e_kg
+      - cost_per_wear
+      - created_at
+      - id
+      - material
+      - name
+      - score
+      - source
+      - updated_at
+    ExistingClothingEnum:
+      enum:
+      - usable
+      - repairable
+      - none
+      type: string
+      description: |-
+        * `usable` - Ada dan masih layak
+        * `repairable` - Ada tetapi perlu diperbaiki
+        * `none` - Belum ada
+    FactorsInputRequest:
+      type: object
+      description: Hanya key yang dikirim yang diubah. Nilai yang sama dengan bawaan
+        menghapus barisnya.
+      properties:
+        materials:
+          type: object
+          additionalProperties:
+            type: string
+            format: decimal
+            pattern: ^-?\d{0,5}(?:\.\d{0,2})?$
+        categories:
+          type: object
+          additionalProperties:
+            type: string
+            format: decimal
+            pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+        recalculate:
+          type: boolean
+          default: false
+    LoginRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
+      - username
+    MaterialEnum:
+      enum:
+      - cotton
+      - polyester
+      - wool
+      - silk
+      type: string
+      description: |-
+        * `cotton` - Cotton
+        * `polyester` - Polyester
+        * `wool` - Wool
+        * `silk` - Silk
+    PaginatedClothingReferenceList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClothingReference'
+    PaginatedConditionRecordList:
+      type: object
+      required:
+      - count
+      - page
+      - page_size
+      - total_pages
+      - next
+      - previous
+      - results
+      properties:
+        count:
+          type: integer
+          example: 42
+        page:
+          type: integer
+          example: 1
+        page_size:
+          type: integer
+          example: 10
+        total_pages:
+          type: integer
+          example: 5
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConditionRecord'
+    PaginatedEstimateRowList:
+      type: object
+      required:
+      - count
+      - page
+      - page_size
+      - total_pages
+      - next
+      - previous
+      - results
+      properties:
+        count:
+          type: integer
+          example: 42
+        page:
+          type: integer
+          example: 1
+        page_size:
+          type: integer
+          example: 10
+        total_pages:
+          type: integer
+          example: 5
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EstimateRow'
+    PaginatedPurchaseAnalysisList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseAnalysis'
+    PatchedCarbonEstimateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        category:
+          $ref: '#/components/schemas/Category570Enum'
+        material:
+          $ref: '#/components/schemas/MaterialEnum'
+        weight_kg:
+          type: number
+          format: double
+          maximum: 10000
+          minimum: 0.01
+          exclusiveMaximum: true
+          nullable: true
+          description: Kosongkan untuk memakai berat rata-rata kategori.
+        price:
+          type: number
+          format: double
+          maximum: 10000000000
+          minimum: 0
+          exclusiveMaximum: true
+          nullable: true
+        estimated_wears:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+    PatchedClothingReferenceRequest:
+      type: object
+      properties:
+        clothing_name:
+          type: string
+          minLength: 1
+          title: Nama pakaian
+          maxLength: 150
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryDedEnum'
+          title: Kategori
+        brand:
+          type: string
+          title: Merek
+          maxLength: 100
+        product_url:
+          title: Link produk
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 500
+          - type: string
+            maxLength: 0
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Harga referensi (Rp)
+        material:
+          title: Bahan utama
+          oneOf:
+          - $ref: '#/components/schemas/MaterialEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        weight_kg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+          title: Berat pakaian (kg)
+        source_name:
+          type: string
+          minLength: 1
+          title: Sumber data
+          maxLength: 200
+        notes:
+          type: string
+          title: Catatan referensi
+          maxLength: 1000
+        is_published:
+          type: boolean
+          title: Tampilkan di katalog user
+    PatchedConditionRecordRequest:
+      type: object
+      properties:
+        item:
+          type: string
+          format: uuid
+        condition:
+          $ref: '#/components/schemas/ConditionEnum'
+        damage_description:
+          type: string
+          maxLength: 255
+        notes:
+          type: string
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+    PatchedPurchaseAnalysisRequest:
+      type: object
+      properties:
+        clothing_name:
+          type: string
+          minLength: 1
+          title: Nama pakaian
+          maxLength: 150
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryDedEnum'
+          title: Kategori
+        brand:
+          type: string
+          title: Merek
+          maxLength: 100
+        product_url:
+          title: Link pembelian
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 500
+          - type: string
+            maxLength: 0
+        material:
+          title: Material (opsional)
+          oneOf:
+          - $ref: '#/components/schemas/MaterialEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        weight_kg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+          title: Berat pakaian (kg, opsional)
+        existing_clothing:
+          allOf:
+          - $ref: '#/components/schemas/ExistingClothingEnum'
+          title: Pakaian yang sudah dimiliki
+        purpose:
+          allOf:
+          - $ref: '#/components/schemas/PurposeEnum'
+          title: Tujuan penggunaan
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Harga pakaian (Rp)
+        budget:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Budget pembelian (Rp)
+        expected_wears:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+          title: Perkiraan total pemakaian
+        target_cpw:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Target biaya per pakai (Rp)
+        wears_per_month:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+          title: Pemakaian per bulan
+    PreviewInputRequest:
+      type: object
+      properties:
+        category:
+          $ref: '#/components/schemas/Category570Enum'
+        material:
+          $ref: '#/components/schemas/MaterialEnum'
+        weight_kg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        estimated_wears:
+          type: integer
+          maximum: 100000
+          minimum: 1
+          default: 30
+      required:
+      - category
+      - material
+    PurchaseAnalysis:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        clothing_name:
+          type: string
+          title: Nama pakaian
+          maxLength: 150
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryDedEnum'
+          title: Kategori
+        category_label:
+          type: string
+          readOnly: true
+        brand:
+          type: string
+          title: Merek
+          maxLength: 100
+        product_url:
+          title: Link pembelian
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 500
+          - type: string
+            maxLength: 0
+        material:
+          title: Material (opsional)
+          oneOf:
+          - $ref: '#/components/schemas/MaterialEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        weight_kg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+          title: Berat pakaian (kg, opsional)
+        existing_clothing:
+          allOf:
+          - $ref: '#/components/schemas/ExistingClothingEnum'
+          title: Pakaian yang sudah dimiliki
+        purpose:
+          allOf:
+          - $ref: '#/components/schemas/PurposeEnum'
+          title: Tujuan penggunaan
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Harga pakaian (Rp)
+        budget:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Budget pembelian (Rp)
+        expected_wears:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+          title: Perkiraan total pemakaian
+        target_cpw:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Target biaya per pakai (Rp)
+        wears_per_month:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+          title: Pemakaian per bulan
+        decision:
+          allOf:
+          - $ref: '#/components/schemas/DecisionEnum'
+          readOnly: true
+          title: Keputusan
+        decision_label:
+          type: string
+          readOnly: true
+        decision_note:
+          type: string
+          readOnly: true
+          title: Catatan keputusan
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        carbon_kg_co2e:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,4})?$
+          readOnly: true
+          nullable: true
+        carbon_reference:
+          type: string
+          readOnly: true
+        carbon_source:
+          type: string
+          readOnly: true
+        carbon_scope:
+          type: string
+          readOnly: true
+        carbon_estimated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rule_version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        result:
+          type: string
+          readOnly: true
+      required:
+      - budget
+      - carbon_estimated_at
+      - carbon_kg_co2e
+      - carbon_reference
+      - carbon_scope
+      - carbon_source
+      - category
+      - category_label
+      - clothing_name
+      - created_at
+      - decided_at
+      - decision
+      - decision_label
+      - decision_note
+      - existing_clothing
+      - expected_wears
+      - id
+      - price
+      - purpose
+      - result
+      - rule_version
+      - target_cpw
+      - updated_at
+    PurchaseAnalysisRequest:
+      type: object
+      properties:
+        clothing_name:
+          type: string
+          minLength: 1
+          title: Nama pakaian
+          maxLength: 150
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryDedEnum'
+          title: Kategori
+        brand:
+          type: string
+          title: Merek
+          maxLength: 100
+        product_url:
+          title: Link pembelian
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 500
+          - type: string
+            maxLength: 0
+        material:
+          title: Material (opsional)
+          oneOf:
+          - $ref: '#/components/schemas/MaterialEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        weight_kg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+          title: Berat pakaian (kg, opsional)
+        existing_clothing:
+          allOf:
+          - $ref: '#/components/schemas/ExistingClothingEnum'
+          title: Pakaian yang sudah dimiliki
+        purpose:
+          allOf:
+          - $ref: '#/components/schemas/PurposeEnum'
+          title: Tujuan penggunaan
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Harga pakaian (Rp)
+        budget:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Budget pembelian (Rp)
+        expected_wears:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+          title: Perkiraan total pemakaian
+        target_cpw:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Target biaya per pakai (Rp)
+        wears_per_month:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,2})?$
+          nullable: true
+          title: Pemakaian per bulan
+      required:
+      - budget
+      - category
+      - clothing_name
+      - existing_clothing
+      - expected_wears
+      - price
+      - purpose
+      - target_cpw
+    PurposeEnum:
+      enum:
+      - routine
+      - replacement
+      - occasion
+      - variety
+      type: string
+      description: |-
+        * `routine` - Kebutuhan rutin
+        * `replacement` - Mengganti pakaian yang tidak layak
+        * `occasion` - Acara tertentu
+        * `variety` - Menambah variasi koleksi
+    RecommendationEnum:
+      enum:
+      - repair
+      - reuse
+      - recycle
+      type: string
+      description: |-
+        * `repair` - Repair
+        * `reuse` - Reuse
+        * `recycle` - Recycle
+    RegisterRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password_confirm:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
+      - password_confirm
+      - username
+    SourceEnum:
+      enum:
+      - climatiq
+      - fallback
+      type: string
+      description: |-
+        * `climatiq` - Climatiq
+        * `fallback` - Offline estimate
+    StatusEnum:
+      enum:
+      - pending
+      - in_progress
+      - done
+      type: string
+      description: |-
+        * `pending` - Belum ditindaklanjuti
+        * `in_progress` - Sedang dikerjakan
+        * `done` - Selesai
+    TokenResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - token
+      - user
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        role:
+          type: string
+          readOnly: true
+          description: superuser, analyzer, atau user
+        can_open_analyzer:
+          type: boolean
+          readOnly: true
+      required:
+      - can_open_analyzer
+      - id
+      - role
+      - username
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
+    tokenAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Token-based authentication with required prefix "Token"

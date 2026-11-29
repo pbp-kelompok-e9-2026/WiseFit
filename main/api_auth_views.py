@@ -1,52 +1,68 @@
-from rest_framework import generics, status
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
+from rest_framework import serializers, status
+from rest_framework.authtoken.models import Token
+from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.authentication import JWTAuthentication
-from rest_framework_simplejwt.exceptions import TokenError
-from rest_framework_simplejwt.tokens import RefreshToken
 
-from .api_auth_serializers import RegisterSerializer
+from WiseFit.api import AuthRateThrottle
+
+from .api_serializers import LoginSerializer, RegisterSerializer, UserSerializer
+
+TAGS = ["Auth"]
+
+TokenResponse = inline_serializer("TokenResponse", {"token": serializers.CharField(), "user": UserSerializer()})
 
 
-class RegisterView(generics.CreateAPIView):
-    """POST username/email/password; akun baru selalu user biasa."""
+def token_payload(user):
+    token, _ = Token.objects.get_or_create(user=user)
+    return {"token": token.key, "user": UserSerializer(user).data}
 
-    serializer_class = RegisterSerializer
-    permission_classes = [AllowAny]
+
+class RegisterView(GenericAPIView):
     authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [AuthRateThrottle]
+    serializer_class = RegisterSerializer
+
+    @extend_schema(tags=TAGS, summary="Daftar akun baru", responses={201: TokenResponse})
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response(token_payload(user), status=status.HTTP_201_CREATED)
+
+
+class LoginView(GenericAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [AuthRateThrottle]
+    serializer_class = LoginSerializer
+
+    def get_authenticate_header(self, request):
+        return "Token"
+
+    @extend_schema(tags=TAGS, summary="Login, mendapat token", responses={200: TokenResponse})
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(token_payload(serializer.validated_data["user"]))
 
 
 class LogoutView(APIView):
-    """Cabut refresh token yang dimiliki user yang sedang login."""
-
-    authentication_classes = [JWTAuthentication]
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(tags=TAGS, summary="Logout, token dihapus", request=None,
+                   responses={204: OpenApiResponse(description="Token dihapus")})
     def post(self, request):
-        raw_refresh_token = request.data.get("refresh")
-        if not raw_refresh_token:
-            return Response(
-                {"detail": "Refresh token diperlukan."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        Token.objects.filter(user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
-        try:
-            refresh_token = RefreshToken(raw_refresh_token)
-            token_user_id = refresh_token.get("user_id")
 
-            # User tidak boleh mencabut refresh token milik akun lain.
-            if str(token_user_id) != str(request.user.pk):
-                return Response(
-                    {"detail": "Refresh token bukan milik user ini."},
-                    status=status.HTTP_403_FORBIDDEN,
-                )
+class MeView(APIView):
+    permission_classes = [IsAuthenticated]
 
-            refresh_token.blacklist()
-        except TokenError:
-            return Response(
-                {"detail": "Refresh token tidak valid atau sudah dicabut."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        return Response(status=status.HTTP_205_RESET_CONTENT)
+    @extend_schema(tags=TAGS, summary="Profil dan peran user yang sedang login", responses=UserSerializer)
+    def get(self, request):
+        return Response(UserSerializer(request.user).data)
