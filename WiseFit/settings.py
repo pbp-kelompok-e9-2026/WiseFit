@@ -29,6 +29,11 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", "zidan-fauzan-wearwise.pws.cs.ui.ac.i
 if DEBUG:
     ALLOWED_HOSTS.append("10.0.2.2")  # Android emulator -> local Django server.
 CSRF_TRUSTED_ORIGINS = ["https://zidan-fauzan-wearwise.pws.cs.ui.ac.id"]
+CORS_ALLOWED_ORIGINS = [
+    value.strip() for value in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if value.strip()
+]
+CORS_ALLOWED_ORIGIN_REGEXES = [r"^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$"] if DEBUG else []
+CORS_URLS_REGEX = r"^/api/.*$"
 
 # Application definition
 
@@ -50,9 +55,11 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
+    "corsheaders",
 ]
 
 MIDDLEWARE = [
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

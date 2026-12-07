@@ -2,7 +2,9 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.urls import include, path
+from drf_spectacular.generators import SchemaGenerator
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
@@ -39,6 +41,62 @@ class WorthToBuyAPITests(TestCase):
             "clothing_name": "Kemeja referensi", "category": "top", "price": "300000.00",
             "source_name": "Katalog resmi", "is_published": False, **values,
         }
+
+    def test_shared_login_token_works_with_module_endpoints(self):
+        client = APIClient()
+        response = client.post("/api/auth/login/", {
+            "username": "mobile_user", "password": "mobile-test-password",
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["user"]["role"], "user")
+        client.credentials(HTTP_AUTHORIZATION=f'Token {response.data["token"]}')
+        created = client.post(ROOT + "analyses/", DATA, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["result"]["cost_per_wear"], "5000.00")
+        self.assertEqual(client.post("/api/auth/logout/").status_code, 204)
+        self.assertEqual(client.get(ROOT + "analyses/").status_code, 401)
+
+    def test_validation_uses_shared_error_envelope(self):
+        response = self.client.post(ROOT + "analyses/", {**DATA, "price": "0"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.data["success"])
+        self.assertEqual(response.data["code"], "validation_error")
+        self.assertIn("price", response.data["errors"])
+        self.assertTrue(response.data["message"])
+
+    def test_shared_pagination_metadata_and_requested_page_size(self):
+        for index in range(3):
+            self.create_analysis(clothing_name=f"Analisis {index}")
+        first = self.client.get(ROOT + "analyses/?page_size=2")
+        self.assertEqual(first.data["page"], 1)
+        self.assertEqual(first.data["page_size"], 2)
+        self.assertEqual(first.data["total_pages"], 2)
+        self.assertEqual(len(first.data["results"]), 2)
+        second = self.client.get(ROOT + "analyses/?page_size=2&page=2")
+        self.assertEqual(len(second.data["results"]), 1)
+        self.assertNotEqual(first.data["results"][0]["id"], second.data["results"][0]["id"])
+
+    @override_settings(CORS_ALLOWED_ORIGIN_REGEXES=[r"^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$"])
+    def test_browser_preflight_allows_loopback_and_rejects_other_origins(self):
+        self.client.credentials()
+        response = self.client.options(ROOT + "analyses/", HTTP_ORIGIN="http://localhost:53000",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS="authorization,content-type")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Access-Control-Allow-Origin"], "http://localhost:53000")
+        self.assertIn("authorization", response["Access-Control-Allow-Headers"])
+        response = self.client.options(ROOT + "analyses/", HTTP_ORIGIN="https://other.example",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST")
+        self.assertNotIn("Access-Control-Allow-Origin", response)
+
+    def test_module_schema_includes_options_and_correct_action_inputs(self):
+        schema = SchemaGenerator(patterns=[path("api/worth-to-buy/", include("worth_to_buy_analyzer.api_urls"))]).get_schema(public=True)
+        self.assertIn(ROOT + "options/", schema["paths"])
+        decision = schema["paths"][ROOT + "analyses/{id}/decision/"]["post"]
+        self.assertIn("Decision", decision["requestBody"]["content"]["application/json"]["schema"]["$ref"])
+        self.assertNotIn("requestBody", schema["paths"][ROOT + "analyses/{id}/refresh-carbon/"]["post"])
+        result = schema["components"]["schemas"]["AnalysisResult"]["properties"]
+        self.assertEqual(result["purchase_score"]["type"], "integer")
 
     def test_anonymous_and_inactive_accounts_cannot_access_private_data(self):
         self.client.credentials()
