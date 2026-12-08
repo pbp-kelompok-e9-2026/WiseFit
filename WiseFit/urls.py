@@ -27,5 +27,5 @@ urlpatterns = [
     path('dashboard/', include('dashboard.urls')),              # Modul 5
 
     # API URLs
-    path('api/v1/dashboard/', include('dashboard.api_urls')),
+    path('api/dashboard/', include('dashboard.api_urls')),
 ]
