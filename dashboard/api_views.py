@@ -23,8 +23,6 @@ def profile_api_view(request):
     serializer = ProfileSerializer(profile)
     
     # Logic statistik dari views.py kamu tadi
-    from django.db.models import Count, Sum
-    TARGET_WEARS_PER_ITEM = 30
     totals = ClothingItem.objects.filter(user=request.user).aggregate(
         item_count=Count('id'),
         total_wears=Sum('wear_count'),
