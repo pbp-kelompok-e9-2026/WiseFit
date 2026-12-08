@@ -115,19 +115,11 @@ CPW  = Harga Beli / Jumlah Pemakaian
 #### URL
 | Path | Nama | Fungsi |
 |---|---|---|
-|/wardrobe/|	wardrobe:index	
-Halaman utama| digital wardrobe|
-
-|/wardrobe/json/|	wardrobe:get_clothing_json	|
-Ambil data pakaian JSON (dukungan filter ?category=) |
-
-|/wardrobe/add-ajax/|	wardrobe:add_clothing_ajax|	
-Tambah pakaian baru via AJAX|
-
-|/wardrobe/increment-wear/<id>/|	wardrobe:increment_wear	|
-Tambah frekuensi pemakaian (+1) via AJAX|
-
-|/wardrobe/delete-ajax/<id>/	|wardrobe:delete_clothing_ajax|	
+|/wardrobe/|	wardrobe:index | Halaman utama digital wardrobe|
+|/wardrobe/json/|	wardrobe:get_clothing_json | Ambil data pakaian JSON (dukungan filter ?category=) |
+|/wardrobe/add-ajax/|wardrobe:add_clothing_ajax|Tambah pakaian baru via AJAX|
+|/wardrobe/increment-wear/<id>/|wardrobe:increment_wear|Tambah frekuensi pemakaian (+1) via AJAX|
+|/wardrobe/delete-ajax/<id>/|wardrobe:delete_clothing_ajax|	
 Hapus item pakaian via AJAX|
 
 #### Konfigurasi
@@ -162,14 +154,20 @@ Test jalan mandiri agar semua fungsi pembuatan model, kalkulasi, kelancaran AJAX
 
 Menghitung estimasi jejak karbon (kg CO₂e) tiap pakaian, lalu menampilkan biaya per pemakaian dan skor keberlanjutan. Modul punya dua sisi: halaman pribadi untuk user biasa (halaman utamanya bernama **Numbers**) dan ruang **Analyzer** untuk analisis gabungan.
 
+Modul ini punya dua antarmuka yang memakai logika bisnis yang sama (`services.py`, `analysis.py`, `models.py`): halaman web Django dengan HTMX, dan **REST API** (Django REST Framework) yang dipakai aplikasi Flutter.
+
+- Aplikasi web (deployment): https://zidan-fauzan-wearwise.pws.cs.ui.ac.id
+- Dokumentasi API (Swagger UI): https://zidan-fauzan-wearwise.pws.cs.ui.ac.id/api/docs/
+
 ### 1. Fitur
 
 | Sisi | Fitur |
 |---|---|
 | User | Numbers (angka satu item), daftar estimasi (cari, filter material, urutan), tambah, ubah, hapus, pratinjau saat mengisi form |
 | Analyzer | Analisis gabungan seluruh data (anonim), pengaturan faktor emisi dan berat per kategori |
+| REST API | Semua fitur di atas dalam bentuk JSON untuk Flutter, dengan autentikasi token, pagination, rate limiting, dan dokumentasi Swagger |
 
-- Setiap estimasi hanya bisa diakses oleh pemiliknya. Data user selalu difilter per akun, jadi estimasi milik orang lain tidak bisa dibuka lewat URL.
+- Setiap estimasi hanya bisa diakses oleh pemiliknya. Data user selalu difilter per akun, jadi estimasi milik orang lain tidak bisa dibuka lewat URL maupun API (hasilnya 404).
 - Halaman **Numbers** menampilkan estimasi terbaru: jumlah pemakaian, biaya per pemakaian, emisi CO₂e, dan skor keberlanjutan (0 sampai 100).
 
 ### 2. Perhitungan CO₂e
@@ -178,7 +176,7 @@ Perhitungan bersifat hybrid:
 
 1. **Climatiq.** Jika harga diisi dan `CLIMATIQ_API_KEY` tersedia, emisi dihitung lewat [Climatiq](https://www.climatiq.io/) memakai faktor berbasis pengeluaran (spend-based) untuk Indonesia (CEDA 2025). Harga dalam rupiah dikonversi otomatis ke USD oleh Climatiq.
 2. **Estimasi offline.** Tanpa harga atau tanpa API key, emisi dihitung dari **berat × faktor material**.
-3. **Fallback otomatis.** Jika panggilan Climatiq gagal, aplikasi memakai cara kedua, jadi halaman tidak error.
+3. **Fallback otomatis.** Jika panggilan Climatiq gagal, aplikasi memakai cara kedua, jadi halaman dan API tidak error.
 
 Kolom `source` pada setiap estimasi menyimpan asal angkanya (`climatiq` atau `fallback`).
 
@@ -194,13 +192,15 @@ Faktor material dan berat bawaan kategori ada di `constants.py`. Nilai yang diub
 
 Angka 0,75 kg CO₂e per pemakaian adalah batas skor 0. Nilai ini dan semua faktor bawaan ada di `carbon_footprint/constants.py`. Skor dihitung oleh `services.sustainability_score`.
 
+Saat estimasi diubah (web maupun API), emisi hanya dihitung ulang kalau material, kategori, berat, atau harga berubah. Mengubah nama atau jumlah pemakaian tidak memanggil Climatiq lagi.
+
 ### 3. Model
 
-**`CarbonEstimate`**: `user`, `name`, `category`, `material`, `weight_kg`, `price` (opsional), `estimated_wears` (default 30), `co2e_kg`, `source`, `created_at`, `updated_at`. Jika berat dikosongkan, dipakai berat rata-rata per kategori.
+**`CarbonEstimate`**: `user`, `name`, `category`, `material`, `weight_kg`, `price` (opsional), `estimated_wears` (default 30), `co2e_kg`, `source`, `created_at`, `updated_at`. Jika berat dikosongkan, dipakai berat rata-rata per kategori. Tabel ini punya tiga indeks database untuk daftar per user, filter material, dan analisis gabungan.
 
 **`MaterialFactor`** dan **`CategoryWeight`**: menyimpan faktor emisi dan berat per kategori yang diubah Analyzer (menimpa nilai bawaan di `constants.py`).
 
-### 4. URL
+### 4. URL halaman web
 
 | Path | Nama | Akses |
 |---|---|---|
@@ -215,17 +215,139 @@ Angka 0,75 kg CO₂e per pemakaian adalah batas skor 0. Nilai ini dan semua fakt
 
 Semua halaman wajib login.
 
-### 5. Peran Analyzer
+### 5. REST API
+
+Semua endpoint ada di bawah `/api/carbon/`. Logika bisnisnya sama dengan versi web, jadi hasil perhitungan di aplikasi Flutter selalu sama dengan di situs.
+
+#### 5.1 Autentikasi
+
+Memakai **DRF TokenAuthentication**. Endpoint autentikasi dikelola aplikasi `main` dan dipakai semua modul.
+
+| Method | URL | Fungsi |
+|---|---|---|
+| POST | `/api/auth/register/` | Daftar akun (`username`, `password`, `password_confirm`), langsung mendapat token |
+| POST | `/api/auth/login/` | Login (`username`, `password`), mendapat token |
+| POST | `/api/auth/logout/` | Menghapus token (204) |
+| GET | `/api/auth/me/` | Profil dan peran user yang sedang login |
+
+Respons login dan register (token hanya contoh, bukan asli):
+
+```json
+{
+  "token": "9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b",
+  "user": {"id": 1, "username": "zidan", "role": "user", "can_open_analyzer": false}
+}
+```
+
+Field `role` bernilai `user`, `analyzer`, atau `superuser`, dan dipakai Flutter untuk memilih halaman awal. Setiap request berikutnya mengirim header:
+
+```
+Authorization: Token <token>
+```
+
+Cookie session tidak diterima oleh API, jadi tidak ada risiko CSRF.
+
+#### 5.2 Endpoint Carbon Footprint
+
+| Method | URL | Akses | Fungsi |
+|---|---|---|---|
+| GET | `/api/carbon/options/` | login | Pilihan dropdown, berat default per kategori, mata uang |
+| GET | `/api/carbon/numbers/?item=<id>` | user | Angka satu item (default item terbaru) |
+| GET | `/api/carbon/estimates/` | user | Daftar dipaginasi, dengan `q`, `material`, `sort`, `page`, `page_size` |
+| POST | `/api/carbon/estimates/` | user | Tambah estimasi |
+| GET, PUT, PATCH, DELETE | `/api/carbon/estimates/<id>/` | user | Detail, ubah, hapus (204) |
+| POST | `/api/carbon/estimates/preview/` | user | Pratinjau offline, tidak disimpan |
+| GET | `/api/carbon/analyzer/analysis/` | analyzer | Analisis gabungan anonim, filter `material`, `category`, `source` |
+| GET, PUT | `/api/carbon/analyzer/factors/` | analyzer | Lihat dan ubah faktor emisi dan berat kategori |
+| POST | `/api/carbon/analyzer/factors/reset/` | analyzer | Kembalikan semua faktor ke bawaan |
+
+Nilai `sort`: `newest` (default), `co2e_desc`, `co2e_asc`, `name`.
+
+Contoh body `POST /api/carbon/estimates/`:
+
+```json
+{"name": "Oversized Cotton Shirt", "category": "shirt", "material": "cotton", "price": 300000, "estimated_wears": 24}
+```
+
+Contoh body `PUT /api/carbon/analyzer/factors/` (hanya key yang dikirim yang diubah):
+
+```json
+{"materials": {"cotton": 25.0}, "categories": {"shirt": 0.5}, "recalculate": true}
+```
+
+Angka desimal (`co2e_kg`, `weight_kg`, `price`) dikirim sebagai angka JSON, bukan string.
+
+#### 5.3 Pagination
+
+Daftar estimasi dipaginasi (`?page=<n>&page_size=<n>`, default 10, maksimum 100):
+
+```json
+{
+  "count": 42, "page": 1, "page_size": 10, "total_pages": 5,
+  "next": "https://.../api/carbon/estimates/?page=2", "previous": null,
+  "results": [ ... ]
+}
+```
+
+Urutan selalu memakai `pk` sebagai pembeda tambahan, jadi item dengan nilai sama tidak muncul dua kali atau hilang di antara halaman. Panjang batang (`bar_pct`) dihitung dari nilai tertinggi di seluruh hasil filter, bukan hanya halaman yang sedang dibuka. Halaman di luar jangkauan menghasilkan 404.
+
+#### 5.4 Format error seragam
+
+Semua error API memakai satu bentuk, di semua modul:
+
+```json
+{"success": false, "code": "validation_error", "message": "Data yang dikirim tidak valid.", "errors": {"weight_kg": ["..."]}}
+```
+
+| Status | `code` |
+|---|---|
+| 400 | `validation_error` atau `bad_request` |
+| 401 | `not_authenticated` |
+| 403 | `permission_denied` |
+| 404 | `not_found` |
+| 429 | `throttled` |
+| 500 | `server_error` (pesan umum, detail hanya masuk log server) |
+
+Belum login mendapat 401 dan akun tanpa izin mendapat 403, jadi Flutter bisa membedakan "belum login" dan "tidak boleh". Penanganan ini ada di `WiseFit/api.py`.
+
+#### 5.5 Rate limiting
+
+| Scope | Batas |
+|---|---|
+| Anonim | 60 per menit |
+| User login | 300 per menit |
+| Login dan register | 10 per menit |
+
+Melewati batas menghasilkan 429 dengan header `Retry-After`. Hitungan memakai cache per proses server.
+
+#### 5.6 Dokumentasi interaktif
+
+Skema OpenAPI dibuat otomatis oleh `drf-spectacular`:
+
+| URL | Isi |
+|---|---|
+| `/api/docs/` | Swagger UI (bisa mencoba endpoint, tombol Authorize untuk token) |
+| `/api/redoc/` | Redoc |
+| `/api/schema/` | Skema OpenAPI mentah |
+
+#### 5.7 Optimasi query
+
+- Daftar estimasi dan hitungan total berjalan di database dengan indeks `(user, updated_at)`, `(user, material)`, dan `(material, category, source)`.
+- Nilai tertinggi untuk `bar_pct` dihitung dengan satu query agregat (`Max`), tidak dengan memuat semua baris ke Python.
+- Faktor emisi hanya disimpan di database kalau berbeda dari bawaan, dan perubahan beberapa faktor berjalan dalam satu transaksi.
+
+### 6. Peran Analyzer
 
 Peran didefinisikan satu kali di `worth_to_buy_analyzer/roles.py` (grup `Analyzer`) dan dipakai bersama modul Worth to Buy. Grup dibuat oleh migrasi `worth_to_buy_analyzer.0005`. Cara memberi peran: Django admin, Users, Groups, pilih `Analyzer`.
 
-- Akun Analyzer mendapat 403 di halaman pribadi.
-- User biasa dan staff tanpa peran mendapat 403 di ruang Analyzer. Yang belum login diarahkan ke login.
-- Analisis hanya menampilkan angka gabungan. Nama user dan nama item tidak tampil.
+- Akun Analyzer mendapat 403 di halaman pribadi (web dan API).
+- User biasa dan staff tanpa peran mendapat 403 di ruang Analyzer. Yang belum login diarahkan ke login (web) atau mendapat 401 (API).
+- Analisis hanya menampilkan angka gabungan. Nama user dan nama item tidak tampil, termasuk di respons API.
 - Tautan "Analyzer" di halaman pribadi hanya muncul untuk superuser.
 - Perubahan faktor berlaku juga untuk snapshot karbon di Worth to Buy. Opsi "Hitung ulang" hanya memperbarui estimasi offline, hasil Climatiq tidak diubah.
+- Aturan akses API ada di `api_permissions.py` (`IsRegularUser` dan `IsAnalyzerOrSuperuser`), dengan aturan yang sama seperti `access.py` di versi web.
 
-### 6. HTMX
+### 7. HTMX
 
 HTMX 2.0.4 ada di `static/carbon_footprint/js/htmx.min.js`, tanpa instalasi tambahan. Prinsipnya progressive enhancement: permintaan dengan header `HX-Request: true` mendapat potongan HTML, permintaan biasa mendapat halaman penuh, jadi semua tetap jalan tanpa JavaScript.
 
@@ -239,27 +361,40 @@ HTMX 2.0.4 ada di `static/carbon_footprint/js/htmx.min.js`, tanpa instalasi tamb
 
 Toast dikirim server lewat header `HX-Trigger` (`cf:toast`) dan ditampilkan oleh `cf.js`. `cf.js` juga mengisi placeholder berat sesuai kategori, pintasan `/` untuk fokus ke kolom cari, dan penanda "diubah" pada kolom faktor. Tombol Back memakai halaman penuh (`HX-History-Restore-Request`).
 
-### 7. Struktur
+### 8. Struktur
 
 ```
 carbon_footprint/
-  access.py        izin akses (memakai ulang peran dari worth_to_buy_analyzer.roles)
-  analysis.py      agregasi untuk halaman Analyzer (anonim)
-  constants.py     pilihan kategori/material, faktor bawaan, ID faktor Climatiq
-  forms.py         CarbonEstimateForm, FactorsForm
-  models.py        CarbonEstimate, MaterialFactor, CategoryWeight
-  services.py      compute_co2e, sustainability_score, panggilan Climatiq
-  views.py         semua view (versi penuh dan potongan HTMX)
-  urls.py          namespace carbon_footprint
+  access.py            izin akses web (memakai ulang peran dari worth_to_buy_analyzer.roles)
+  analysis.py          agregasi untuk halaman Analyzer (anonim)
+  constants.py         pilihan kategori/material, faktor bawaan, ID faktor Climatiq
+  forms.py             CarbonEstimateForm, FactorsForm
+  models.py            CarbonEstimate, MaterialFactor, CategoryWeight (dengan indeks)
+  services.py          compute_co2e, sustainability_score, panggilan Climatiq
+  views.py             semua view web (versi penuh dan potongan HTMX)
+  urls.py              namespace carbon_footprint
+  serializers.py       serializer API (estimasi, pratinjau, faktor emisi)
+  api_views.py         semua view API
+  api_urls.py          namespace carbon_api, dipasang di /api/carbon/
+  api_permissions.py   IsRegularUser, IsAnalyzerOrSuperuser
   admin.py
+  migrations/          termasuk migrasi indeks database
   management/commands/setup_analyzer.py   jalan pintas membuat grup Analyzer
   static/carbon_footprint/css/carbon_footprint.css
   static/carbon_footprint/js/{htmx.min.js,cf.js}
   templates/carbon_footprint/   index, list, form, confirm_delete, analyzer, factors, dan potongan (_*.html)
-  tests.py         89 test (termasuk CarbonAdapterTests di worth_to_buy_analyzer)
+  tests.py             test versi web (termasuk CarbonAdapterTests di worth_to_buy_analyzer)
+  tests_api.py         test API: akses, format error, CRUD, pagination, analyzer
 ```
 
-### 8. Styling
+Komponen API yang dipakai bersama semua modul ada di luar app ini:
+
+```
+WiseFit/api.py         pagination standar, penanganan error global, throttle login
+main/api_auth_*.py     register, login, logout, me (token)
+```
+
+### 9. Styling
 
 CSS biasa, tanpa Tailwind:
 - `static/css/wearwise.css` (design system bersama: token warna, sidebar, topbar), dimuat oleh `base.html` setelah `styles.css` tim.
@@ -268,55 +403,116 @@ CSS biasa, tanpa Tailwind:
 
 Catatan: `_assets.html` harus memuat CSS dan dua `<script>` (`htmx.min.js` dan `cf.js`). Tanpa dua script itu fitur HTMX tidak jalan, tapi halaman tetap berfungsi.
 
-### 9. Konfigurasi
+### 10. Konfigurasi
 
-Tambahkan di `settings.py` (nilai rahasia jangan di-commit):
+Paket yang dibutuhkan (sudah ada di `requirements.txt`):
+
+```bash
+pip install djangorestframework drf-spectacular
+```
+
+Di `settings.py`:
+
+```python
+INSTALLED_APPS = [
+    # ...
+    "rest_framework",
+    "rest_framework.authtoken",
+    "drf_spectacular",
+]
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.TokenAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PAGINATION_CLASS": "WiseFit.api.StandardPagination",
+    "EXCEPTION_HANDLER": "WiseFit.api.api_exception_handler",
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {"anon": "60/min", "user": "300/min", "auth": "10/min"},
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+```
+
+Konfigurasi Climatiq (nilai rahasia jangan di-commit):
+
 ```python
 import os
 CLIMATIQ_API_KEY = os.environ.get("CLIMATIQ_API_KEY", "")
-CLIMATIQ_DATA_VERSION = "^37"   # versi data Climatiq
+CLIMATIQ_DATA_VERSION = "^38"   # versi data Climatiq
 ```
+
 Set variabel lingkungan sebelum menjalankan server:
+
 ```bash
 # macOS/Linux
 export CLIMATIQ_API_KEY="isi-api-key"
 # PowerShell
 $env:CLIMATIQ_API_KEY = "isi-api-key"
 ```
+
 Tanpa API key, modul tetap berjalan memakai estimasi offline.
 
-### 10. Pemasangan
+### 11. Pemasangan
 
-1. Salin app `carbon_footprint/` ke proyek, tambahkan ke `INSTALLED_APPS`, dan sertakan URL: `path("carbon/", include("carbon_footprint.urls"))`.
-2. Buat dan jalankan migrasi:
+1. Salin app `carbon_footprint/` ke proyek, tambahkan ke `INSTALLED_APPS`, dan sertakan URL di `urls.py`:
+   ```python
+   path("carbon/", include("carbon_footprint.urls")),
+   path("api/carbon/", include("carbon_footprint.api_urls")),
+   ```
+2. Pasang dependensi dan jalankan migrasi (termasuk tabel token dan indeks):
    ```bash
-   python manage.py makemigrations carbon_footprint
+   pip install -r requirements.txt
    python manage.py migrate
    ```
 3. Opsional: set `CLIMATIQ_API_KEY` di environment atau settings (lihat bagian Konfigurasi).
 4. Beri peran Analyzer ke akun yang perlu lewat admin (atau `python manage.py setup_analyzer` untuk lokal).
 5. Di `worth_to_buy_analyzer`, adapter karbon memakai `carbon_footprint.services.compute_co2e`.
-6. Jalankan server:
+6. Untuk deployment, jalankan juga `python manage.py collectstatic --noinput`.
+7. Jalankan server:
    ```bash
    python manage.py runserver
    ```
+8. Buka `http://127.0.0.1:8000/api/docs/` untuk mencoba API. Emulator Android mengakses server lokal lewat `http://10.0.2.2:8000`.
 
-### 11. Pengujian
+### 12. Pengujian
 
 ```bash
 python manage.py test carbon_footprint
+python manage.py test main
 python manage.py test worth_to_buy_analyzer.tests.CarbonAdapterTests
 ```
-Test berjalan offline (API key dikosongkan dan panggilan jaringan diblokir) lewat `OfflineTestCase`, jadi tidak memanggil Climatiq sungguhan dan hasilnya sama di semua komputer. Cakupannya: konsistensi konstanta, rumus skor, parsing balasan Climatiq, fallback, CRUD termasuk pembatasan akses antar user, serta akses per peran.
+
+Test berjalan offline (API key dikosongkan dan panggilan jaringan diblokir) lewat `OfflineTestCase`, jadi tidak memanggil Climatiq sungguhan dan hasilnya sama di semua komputer. Cakupannya:
+
+- konsistensi konstanta, rumus skor, parsing balasan Climatiq, dan fallback;
+- CRUD web termasuk pembatasan akses antar user, serta akses per peran;
+- HTMX: potongan HTML, filter, hapus dengan toast;
+- API: 401 untuk yang belum login, 403 per peran, format error seragam, CRUD, pagination (tanpa tumpang tindih saat nilai urutan sama), pratinjau offline, analisis tanpa data pribadi, ubah dan reset faktor;
+- autentikasi token: register, login, logout, `me`, dan rate limit login (di `main/tests_api.py`).
 
 Test yang memanggil `compute_co2e` harus memakai `TestCase` (bukan `SimpleTestCase`), karena faktor dibaca dari database.
 
-### 12. Catatan dan batasan
+### 13. Catatan dan batasan
 
 - Faktor offline per material berasal dari data publik (CAEP 2022, basis produksi Tiongkok), jadi sifatnya perkiraan kasar, bukan angka resmi untuk Indonesia. Analyzer dapat menyesuaikannya lewat halaman faktor emisi.
 - Faktor berbasis pengeluaran (CEDA) menghitung emisi dari nilai uang, sehingga barang mahal berbahan sama bisa tampak lebih berdampak daripada yang murah.
 - Pratinjau di form selalu memakai estimasi offline, jadi angkanya bisa berbeda dari hasil akhir bila Climatiq dipakai saat menyimpan.
 - Data bahan dari database berlisensi (misalnya ecoinvent) tidak dipakai karena memerlukan langganan Climatiq.
+- Token API tidak kedaluwarsa sendiri. Token berlaku sampai user logout, jadi kalau skala atau kebutuhan keamanan naik, pindah ke JWT dengan refresh token. Untuk satu backend dan satu klien, token biasa dipilih karena logout langsung mencabut akses dan implementasinya lebih sederhana.
+- Rate limiting memakai cache memori per proses. Dengan beberapa worker, batas dihitung per worker.
+- Pengaturan DRF di `settings.py` berlaku untuk semua modul, jadi daftar, format error, autentikasi, dan throttle modul lain ikut mengikuti aturan yang sama.
+- Daftar `/api/carbon/estimates/` tidak lagi memuat `filters` dan `filtered` seperti versi web, karena klien sudah tahu filter yang ia kirim.
+
+### 14. AI Disclosure
+
+- **Alat:** Claude Sonnet 5.5, dipakai lewat percakapan untuk membantu menulis dan meninjau kode.
+- **Bagian yang dibantu AI:** konversi view web menjadi REST API (serializer, view, permission, URL), autentikasi token, pagination, penanganan error global, rate limiting, konfigurasi Swagger, test API, dan peninjauan bug pada kode yang sudah ada.
+- **Strategi prompt:** memberikan kode modul yang sudah jadi (models, forms, views, services, test) sebagai konteks, menyebutkan aturan yang harus dipertahankan (logika bisnis tidak diubah, akses per peran sama dengan versi web), lalu meminta hasil yang bisa diuji dan menjalankan test untuk memverifikasinya.
+- **Keterbatasan AI yang ditemui:** AI tidak bisa menjalankan proyek lengkap karena modul teman tidak tersedia, jadi hasilnya diverifikasi dengan `python manage.py test` di komputer sendiri. Kode awal juga tidak mengantisipasi beberapa hal, seperti login yang mengembalikan 403 bukan 401 pada view tanpa authenticator, dan hitungan throttle yang ikut terpakai oleh request register di dalam test.
+- **Perbaikan manual:** memasang dependensi dan membuat ulang virtualenv setelah folder proyek berganti nama, membuang sisa konfigurasi JWT dari percobaan sebelumnya, membuat migrasi indeks, memperbaiki dua test yang gagal, dan menyelaraskan format respons dengan kebutuhan aplikasi Flutter.
+- Seluruh keluaran AI ditinjau dan diuji sebelum digabungkan ke repositori.
 
 
 

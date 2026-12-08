@@ -16,3 +16,9 @@ __pycache__/
 # Frontend dependencies (compiled CSS and vendored browser assets are tracked)
 node_modules/
 .pnpm-store/
+
+# Packages
+*.zip
+
+# Static Files
+staticfiles/
