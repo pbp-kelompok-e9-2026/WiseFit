@@ -113,7 +113,7 @@
             <div class="ww-card-price" id="cpw-${id}">Rp ${Number(p.price).toLocaleString('id-ID')} / wear</div>
             <div class="ww-card-actions">
                 <button onclick="incrementWear('${id}')" class="ww-btn-sm">+ Pakai Hari Ini</button>
-                <button onclick="decrementWear('${id}')" class="ww-btn-sm">+ Pakai Hari Ini</button>
+                <button onclick="decrementWear('${id}')" class="ww-btn-sm">- Kurangi</button>
 
                 <button onclick="deleteItem('${id}')" class="ww-btn-sm ww-btn-danger">Hapus</button>
             </div>
@@ -152,8 +152,20 @@
         }
     }
 
-    document.getElementById('category-filter').addEventListener('change', fetchWardrobe());
-    document.getElementById('search-input').addEventListener('input', fetchWardrobe());
+    const categoryFilter = document.getElementById('category-filter');
+    const searchInput = document.getElementById('search-input');
+
+    if (categoryFilter) {
+        categoryFilter.addEventListener('change', () => {
+            fetchWardrobe(categoryFilter.value, searchInput ? searchInput.value : '');
+        });
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            fetchWardrobe(categoryFilter ? categoryFilter.value : '', searchInput.value);
+        });
+    }
 
     document.getElementById('add-wardrobe-form').addEventListener('submit', async function(e) {
         e.preventDefault();
