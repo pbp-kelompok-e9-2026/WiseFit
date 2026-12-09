@@ -48,18 +48,11 @@ def get_wardrobe_json(request):
 @require_POST
 def add_clothing_ajax(request):
     form = ClothingItemForm(request.POST)
-    items = ClothingItem.objects.filter(user=request.user)
     if form.is_valid():
         item = form.save(commit=False)
         item.user = request.user
-        q = request.GET.get('name','').strip()
-
-        if q not in items.name:
-            item.save()
-            return JsonResponse({"message": "Pakaian berhasil ditambahkan!", "pk": str(item.id)}, status=201)
-
-        
-        return JsonResponse({"errors":form.errors.get_json_data()}, status=400)
+        item.save()
+        return JsonResponse({"message": "Pakaian berhasil ditambahkan!", "pk": str(item.id)}, status=201)
     return JsonResponse({"errors": form.errors.get_json_data()}, status=400)
 
 @login_required
