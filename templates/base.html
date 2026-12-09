@@ -86,7 +86,7 @@
       </form>
       {% else %}
       <a class="ww-nav__link" href="{{ u_login }}">Login</a>
-      <a class="ww-nav__link" href="{{ u_register }}">Daftar</a>
+      <a class="ww-nav__link" href="{{ u_register }}">Daftar akun</a>
       {% endif %}
     </div>
   </aside>
@@ -104,11 +104,11 @@
 
       {% block topbar_tools %}
       <div class="ww-topbar__tools">
+        {% if user.is_authenticated %}
         <span class="ww-topbar__search" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="6.25"/><path d="M13.75 13.75 18 18" stroke-linecap="round"/></svg>
         </span>
 
-        {% if user.is_authenticated %}
         <a class="ww-user" href="{{ u_profile }}">
           <span class="ww-avatar">{{ user.get_username|slice:":1"|upper }}</span>
           <span class="ww-user__text">
@@ -118,7 +118,10 @@
           <svg class="ww-user__chev" width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m1 1 4 4 4-4"/></svg>
         </a>
         {% else %}
-        <a class="ww-link ww-link--plain" href="{{ u_login }}">Login</a>
+        <nav class="ww-topbar__auth" aria-label="Akun">
+          <a class="ww-link ww-link--plain" href="{{ u_login }}">Login</a>
+          <a class="ww-btn" href="{{ u_register }}">Daftar akun</a>
+        </nav>
         {% endif %}
       </div>
       {% endblock topbar_tools %}
