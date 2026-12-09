@@ -1,20 +1,21 @@
 from django.db.models import Q
 from django.utils import timezone
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import serializers, status, viewsets
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.decorators import action
-from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from carbon_footprint.constants import MATERIAL_CHOICES
+from WiseFit.api import StandardPagination
 
 from .models import ClothingReference, PurchaseAnalysis
 from .roles import is_analyzer
 from .serializers import (
     ClothingReferenceSerializer, DecisionSerializer, PublicationSerializer,
-    PurchaseAnalysisSerializer,
+    PurchaseAnalysisSerializer, OptionsSerializer,
 )
 from .services import RULE_VERSION, refresh_carbon_snapshot
 
@@ -33,7 +34,7 @@ class AnalyzerPermission(BasePermission):
         return request.user.is_authenticated and (request.user.is_superuser or is_analyzer(request.user))
 
 
-class ModulePagination(PageNumberPagination):
+class ModulePagination(StandardPagination):
     page_size = 12
 
 
@@ -43,11 +44,14 @@ class ModuleViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "put", "patch", "delete", "head", "options"]
 
 
+@extend_schema(tags=["Worth to Buy"])
 class PurchaseAnalysisViewSet(ModuleViewSet):
     serializer_class = PurchaseAnalysisSerializer
     permission_classes = [IsAuthenticated, PurchaseUserPermission]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return PurchaseAnalysis.objects.none()
         return PurchaseAnalysis.objects.filter(owner=self.request.user).order_by("-created_at", "-pk")
 
     def create(self, request, *args, **kwargs):
@@ -75,6 +79,7 @@ class PurchaseAnalysisViewSet(ModuleViewSet):
         item.save()
         return Response({**self.get_serializer(item).data, "notice": notice})
 
+    @extend_schema(request=DecisionSerializer, responses=PurchaseAnalysisSerializer)
     @action(detail=True, methods=["post"])
     def decision(self, request, pk=None):
         item = self.get_object()
@@ -90,6 +95,7 @@ class PurchaseAnalysisViewSet(ModuleViewSet):
         item = serializer.save(decided_at=decided_at)
         return Response(self.get_serializer(item).data)
 
+    @extend_schema(request=None, responses=PurchaseAnalysisSerializer)
     @action(detail=True, methods=["post"], url_path="refresh-carbon")
     def refresh_carbon(self, request, pk=None):
         item = self.get_object()
@@ -115,6 +121,16 @@ def filter_references(queryset, params):
     return queryset
 
 
+REFERENCE_FILTERS = [
+    OpenApiParameter("q", str),
+    OpenApiParameter("category", str, enum=PurchaseAnalysis.Category.values),
+]
+
+
+@extend_schema(tags=["Worth to Buy References"])
+@extend_schema_view(list=extend_schema(parameters=[
+    *REFERENCE_FILTERS, OpenApiParameter("status", str, enum=["draft", "published"]),
+]))
 class ReferenceViewSet(ModuleViewSet):
     serializer_class = ClothingReferenceSerializer
     permission_classes = [IsAuthenticated, AnalyzerPermission]
@@ -136,6 +152,7 @@ class ReferenceViewSet(ModuleViewSet):
     def perform_update(self, serializer):
         serializer.save(updated_by=self.request.user)
 
+    @extend_schema(request=PublicationSerializer, responses=ClothingReferenceSerializer)
     @action(detail=True, methods=["post"])
     def publication(self, request, pk=None):
         serializer = PublicationSerializer(data=request.data)
@@ -147,6 +164,8 @@ class ReferenceViewSet(ModuleViewSet):
         return Response(self.get_serializer(item).data)
 
 
+@extend_schema(tags=["Worth to Buy Catalogue"])
+@extend_schema_view(list=extend_schema(parameters=REFERENCE_FILTERS))
 class CatalogueViewSet(viewsets.ReadOnlyModelViewSet):
     authentication_classes = [TokenAuthentication, SessionAuthentication]
     serializer_class = ClothingReferenceSerializer
@@ -158,7 +177,9 @@ class CatalogueViewSet(viewsets.ReadOnlyModelViewSet):
         return filter_references(items, self.request.query_params) if self.action == "list" else items
 
 
+@extend_schema(tags=["Worth to Buy"], responses=OptionsSerializer)
 class OptionsView(APIView):
+    serializer_class = OptionsSerializer
     authentication_classes = [TokenAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
 

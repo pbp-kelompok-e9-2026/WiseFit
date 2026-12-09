@@ -2,7 +2,7 @@
 
 Peran Analyzer dipakai bersama modul Worth to Buy. Definisinya hanya ada di `worth_to_buy_analyzer/roles.py`
 (grup `Analyzer`, `is_analyzer`, `analyzer_required`, `purchase_user_required`) dan `carbon_footprint/access.py` memakainya ulang.
-Cara memberi role: Django admin, Users, Groups, pilih `Analyzer` (panduan lengkap ada di `worth_to_buy_analyzer/ANALYZER_ROLE.md`).
+Cara memberi role: Django admin, Users, Groups, pilih `Analyzer` (panduan lengkap ada di [dokumentasi Modul 2](docs/modul-2.md#peran-dan-pembatasan-akses)).
 Grup dibuat oleh migrasi `worth_to_buy_analyzer.0005`, jadi `setup_analyzer` hanya jalan pintas opsional untuk lingkungan lokal.
 
 | Path | Nama | Fungsi |

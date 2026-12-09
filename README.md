@@ -150,6 +150,12 @@ python manage.py test wardrobe
 ```
 Test jalan mandiri agar semua fungsi pembuatan model, kalkulasi, kelancaran AJAX, serta keamanan berjalan sesuai yang diinginkan
 
+### Modul 2: Worth to Buy Analyzer
+
+Penanggung jawab: Khalishah Nafisah (2506605840).
+
+Dokumentasi fitur, model, perhitungan, aturan akses, dan pengujian tersedia di [Dokumentasi Modul 2](docs/modul-2.md).
+
 ## Modul 3: Carbon Footprint & Sustainability (`carbon_footprint`)
 
 Menghitung estimasi jejak karbon (kg CO₂e) tiap pakaian, lalu menampilkan biaya per pemakaian dan skor keberlanjutan. Modul punya dua sisi: halaman pribadi untuk user biasa (halaman utamanya bernama **Numbers**) dan ruang **Analyzer** untuk analisis gabungan.
